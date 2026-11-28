@@ -257,7 +257,7 @@
   </div>
 
   <header>
-    <div class="logo">TEREN<span>RAD</span> <small style="font-size:10px;color:#94a3b8;font-weight:normal;">v2.50</small></div>
+    <div class="logo">TEREN<span>RAD</span> <small style="font-size:10px;color:#94a3b8;font-weight:normal;">v2.51</small></div>
     <div class="header-right">
       <button id="btnExport" onclick="exportNalozi()" style="background:#1e293b; color:#34d399; border:1px solid #334155; padding:6px 10px; border-radius:6px; font-size:12px; font-weight:bold; cursor:pointer;">📥 Export mjerenja</button>
       <button id="btnPinNav" class="btn-pin-nav" onclick="openPinModal()">⚙️ PIN-ovi</button>
@@ -417,8 +417,10 @@
               <div class="doc-preview" id="offerPreviewBox"></div>
               <div style="display:flex; justify-content:space-between; align-items:center; margin-top: 6px;">
                 <span style="font-size: 11px; color: #34d399; font-weight: bold;">✅ Učitano</span>
-                <button onclick="document.getElementById('offerFileInput').click()" style="background: var(--card-dark); color: white; border: 1px solid var(--border-color); padding: 4px 8px; border-radius: 4px; font-size: 11px; cursor: pointer;">🔄 Zamijeni</button>
+                <span style="display:flex;gap:6px;"><button onclick="dodajJosDok('offer')" style="background:#0284c7; color:white; border:none; padding:4px 8px; border-radius:4px; font-size:11px; font-weight:bold; cursor:pointer;">➕ Dodaj još ponudu</button>
+                <button onclick="window.__dokDodaj=null; document.getElementById('offerFileInput').click()" style="background: var(--card-dark); color: white; border: 1px solid var(--border-color); padding: 4px 8px; border-radius: 4px; font-size: 11px; cursor: pointer;">🔄 Zamijeni</button></span>
               </div>
+              <div id="offerDocsLista"></div>
             </div>
           </div>
 
@@ -439,8 +441,10 @@
               <div class="doc-preview" id="rnPreviewBox"></div>
               <div style="display:flex; justify-content:space-between; align-items:center; margin-top: 6px;">
                 <span style="font-size: 11px; color: #fbbf24; font-weight: bold;">✅ RN Učitan</span>
-                <button onclick="document.getElementById('rnFileInput').click()" style="background: var(--card-dark); color: white; border: 1px solid var(--border-color); padding: 4px 8px; border-radius: 4px; font-size: 11px; cursor: pointer;">🔄 Zamijeni</button>
+                <span style="display:flex;gap:6px;"><button onclick="dodajJosDok('rn')" style="background:#0284c7; color:white; border:none; padding:4px 8px; border-radius:4px; font-size:11px; font-weight:bold; cursor:pointer;">➕ Dodaj još RN</button>
+                <button onclick="window.__dokDodaj=null; document.getElementById('rnFileInput').click()" style="background: var(--card-dark); color: white; border: 1px solid var(--border-color); padding: 4px 8px; border-radius: 4px; font-size: 11px; cursor: pointer;">🔄 Zamijeni</button></span>
               </div>
+              <div id="rnDocsLista"></div>
             </div>
 
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 6px; border-top: 1px solid var(--border-color); padding-top: 8px;">
@@ -3266,6 +3270,7 @@
             <div style="margin-top: 5px; font-size: 11px; line-height: 1.4;">
               ${statusText}
             </div>
+            ${(brojDok(p, 'offer') > 1 || brojDok(p, 'rn') > 1) ? `<div style="font-size:11px;color:#94a3b8;margin-top:2px;">📄 Ponuda: <b>${brojDok(p, 'offer')}</b> · 📋 RN: <b>${brojDok(p, 'rn')}</b></div>` : ''}
             ${(p.terminProizvodnje && stage === 'proizvodnja') ? `<div style="font-size:11px;color:#7dd3fc;margin-top:2px;">🏭 Proizvodnja: <b>${escAttr(p.terminProizvodnje)}</b></div>` : (p.rokPonude && stage === 'ponuda') ? `<div style="font-size:11px;color:#7dd3fc;margin-top:2px;">⏱ Rok: <b>${escAttr(p.rokPonude)}</b></div>` : ''}
           </div>
         `;
@@ -3379,9 +3384,11 @@
       const trenutna = gotovo.findIndex(x => !x) + 1;
       const sve = fazeSve();
       panel.classList.toggle('faze-tabs', !sve);
+      const pFz = projects.find(x => x.id === selectedId);
       traka.innerHTML = FAZE.map(([ik, ime], i) => {
+        const brD = i === 1 ? brojDok(pFz, 'offer') : i === 2 ? brojDok(pFz, 'rn') : 0;
         const n = i + 1, cls = ['faza-btn', gotovo[i] ? 'gotovo' : (n === trenutna ? 'trenutna' : ''), (!sve && n === fazaAktivna) ? 'aktivna' : ''].join(' ');
-        return `<button type="button" class="${cls}" onclick="otvoriFazu(${n})"><span class="fz-br">${gotovo[i] ? '✓' : n}</span>${ik} ${ime}</button>`;
+        return `<button type="button" class="${cls}" onclick="otvoriFazu(${n})"><span class="fz-br">${gotovo[i] ? '✓' : n}</span>${ik} ${ime}${brD ? ` <span style="background:#0284c7;color:#fff;border-radius:10px;padding:1px 7px;font-size:11px;">${brD}</span>` : ''}</button>`;
       }).join('') + `<button type="button" class="faza-btn sve" onclick="prebaciSveFaze()" title="Prikaži sve faze odjednom">${sve ? '▤ Po stranicama' : '▦ Sve'}</button>`;
       document.querySelectorAll('#detailPanel .grid-six-col > .card[data-faza]').forEach(c => c.classList.toggle('faza-aktivna', +c.dataset.faza === fazaAktivna));
     }
@@ -3487,6 +3494,7 @@
         offBox.innerHTML = '';
       }
       try { postaviRokInfo('offerPreviewBox', 'rokPonudeInfo', rokInfoHtml(p, 'rokPonude'), !!p.offerDoc); } catch (e) {}
+      try { document.getElementById('offerDocsLista').innerHTML = dokListaHtml(p, 'offer'); } catch (e) {}
 
       // 3. Radni Nalog
       const rnUpload = document.getElementById('rnUploadZone');
@@ -3533,6 +3541,7 @@
         rnBox.innerHTML = '';
       }
       try { postaviRokInfo('rnPreviewBox', 'terminRnInfo', rokInfoHtml(p, 'terminProizvodnje'), !!p.rnDoc); } catch (e) {}
+      try { document.getElementById('rnDocsLista').innerHTML = dokListaHtml(p, 'rn'); } catch (e) {}
 
       // 4. Skladište
       document.getElementById('mSkladisteNotes').value = p.skladisteNotes || '';
@@ -3973,6 +3982,58 @@
       el.innerHTML = vidljivo ? html : '';
     }
 
+    // ===== VIŠE PONUDA / VIŠE RN (dodatak: offerDoc/rnDoc ostaju prvi, ostali u offerDocs2/rnDocs2) =====
+    window.__dokDodaj = null;
+    function dodajJosDok(v) { window.__dokDodaj = v; document.getElementById(v === 'offer' ? 'offerFileInput' : 'rnFileInput').click(); }
+    function sviDok(p, v) {
+      if (!p) return [];
+      const glavni = v === 'offer' ? p.offerDoc : p.rnDoc;
+      const l = glavni ? [{ url: glavni, date: v === 'offer' ? p.dateOffer : p.dateRn, glavni: true, rok: v === 'offer' ? p.rokPonude : '', termin: v === 'rn' ? p.terminProizvodnje : '' }] : [];
+      return l.concat((v === 'offer' ? p.offerDocs2 : p.rnDocs2) || []);
+    }
+    function brojDok(p, v) { return sviDok(p, v).length; }
+    function dokListaHtml(p, v) {
+      const l = sviDok(p, v); if (l.length < 2) return '';
+      if (v === 'offer' && !canViewFinancialDocs()) return `<div style="margin-top:8px;font-size:12px;color:#94a3b8;">📄 Ponuda u nalogu: <b>${l.length}</b></div>`;
+      const ime = v === 'offer' ? 'Ponuda' : 'RN';
+      return `<div style="margin-top:8px;border-top:1px solid var(--border-color);padding-top:6px;">
+        <div style="font-size:12px;font-weight:bold;color:${v === 'offer' ? '#34d399' : '#fbbf24'};margin-bottom:4px;">${v === 'offer' ? '📄 Ponude' : '📋 Radni nalozi'} u nalogu: ${l.length}</div>
+        ${l.map((d, k) => `<div style="display:flex;align-items:center;gap:6px;padding:5px 0;border-bottom:1px solid #1e293b;">
+          <div style="flex:1;font-size:12px;"><b>${ime} ${k + 1}</b>${d.date ? ' · ' + escAttr(d.date) : ''}${d.naziv ? ' · <span style="color:#94a3b8;">' + escAttr(d.naziv).slice(0, 40) + '</span>' : ''}
+            ${d.rok ? `<div style="font-size:11px;color:#7dd3fc;">⏱ ${escAttr(d.rok)}</div>` : ''}${d.termin ? `<div style="font-size:11px;color:#7dd3fc;">🏭 ${escAttr(d.termin)}</div>` : ''}</div>
+          <button type="button" onclick="openDocumentView('${d.url}')" style="background:#0284c7;color:#fff;border:none;border-radius:5px;padding:5px 9px;font-size:11px;font-weight:bold;">🔍 Otvori</button>
+          ${!d.glavni && canViewFinancialDocs() ? `<button type="button" onclick="obrisiDodatniDok('${v}', ${k - (l[0].glavni ? 1 : 0)})" style="background:rgba(239,68,68,.2);color:#f87171;border:1px solid rgba(239,68,68,.4);border-radius:5px;padding:5px 7px;font-size:11px;">🗑️</button>` : ''}
+        </div>`).join('')}
+      </div>`;
+    }
+    async function obrisiDodatniDok(v, idx) {
+      const p = projects.find(x => x.id === selectedId); if (!p) return;
+      const polje = v === 'offer' ? 'offerDocs2' : 'rnDocs2';
+      const arr = (p[polje] || []).slice(); if (!arr[idx]) return;
+      if (!confirm(`Obrisati ${v === 'offer' ? 'ponudu' : 'radni nalog'} ${idx + 2}?`)) return;
+      arr.splice(idx, 1);
+      await db.collection('nalozi').doc(selectedId).update({ [polje]: arr });
+    }
+    async function spremiDodatniDok(v, url, file, isPdf) {
+      const p = projects.find(x => x.id === selectedId) || {};
+      const item = { url, date: formatToday(), naziv: (file && file.name) || '' };
+      const upd = {};
+      if (v === 'offer') {
+        let rok = '';
+        if (isPdf) { try { rok = izvuciRokPonude(await pdfTekst(file, izvuciRokPonude)); } catch (e) {} }
+        const r = prompt(`✅ Dodana ponuda ${brojDok(p, 'offer') + 1}.\n\nRok iz ove ponude ${rok ? '(pronađeno – provjeri)' : '(prazno ako nema)'}:`, rok);
+        if (r && r.trim()) { item.rok = r.trim(); if (!p.rokPonude) upd.rokPonude = r.trim(); }
+      } else {
+        const t = terminIzRoka(item.date, p.rokPonude);
+        const r = prompt(`✅ Dodan radni nalog ${brojDok(p, 'rn') + 1}.\n\nOčekivani termin proizvodnje za ovaj RN${t ? ` (danas + ${p.rokPonude})` : ''}:`, t);
+        if (r && r.trim()) item.termin = r.trim();
+      }
+      const polje = v === 'offer' ? 'offerDocs2' : 'rnDocs2';
+      const svjez = projects.find(q => q.id === selectedId) || p;
+      upd[polje] = (svjez[polje] || []).concat([item]);
+      await db.collection('nalozi').doc(selectedId).update(upd);
+    }
+
     async function handleOfferUpload(e) {
       if (!canUploadOfferOrRn()) {
         alert('❌ Samo Vedran i Ankica mogu učitavati ponudu.');
@@ -3996,12 +4057,16 @@
           const path = `nalozi/${selectedId}/ponuda_${Date.now()}.jpg`;
           url = await uploadToStorage(dataUrl, path);
         }
-        const updates = { offerDoc: url };
         const p = projects.find(item => item.id === selectedId);
+        const dodaj = window.__dokDodaj === 'offer' && p && p.offerDoc; window.__dokDodaj = null;
+        if (dodaj) { await spremiDodatniDok('offer', url, file, isPdf); }
+        else {
+        const updates = { offerDoc: url };
         if (!p || !p.dateOffer) updates.dateOffer = formatToday();
         await db.collection("nalozi").doc(selectedId).update(updates);
         txt.innerText = '✅ Ponuda učitana – tražim rok...';
         await nakonPonude(file, isPdf);
+        }
       } catch (err) {
         console.error(err);
         alert('Greška pri učitavanju ponude: ' + (err.message || err));
@@ -4038,12 +4103,16 @@
           const path = `nalozi/${selectedId}/rn_${Date.now()}.jpg`;
           url = await uploadToStorage(dataUrl, path);
         }
-        const updates = { rnDoc: url };
         const p = projects.find(item => item.id === selectedId);
+        const dodaj = window.__dokDodaj === 'rn' && p && p.rnDoc; window.__dokDodaj = null;
+        if (dodaj) { await spremiDodatniDok('rn', url, file, isPdf); }
+        else {
+        const updates = { rnDoc: url };
         if (!p || !p.dateRn) updates.dateRn = formatToday();
         await db.collection("nalozi").doc(selectedId).update(updates);
         txt.innerText = '✅ RN učitan';
         await new Promise(r => setTimeout(r, 400)); await nakonRn();
+        }
       } catch (err) {
         console.error(err);
         alert('Greška pri učitavanju RN: ' + (err.message || err));
