@@ -363,7 +363,7 @@
   </div>
 
   <header>
-    <div class="logo">MJERE<span>NJE</span> <small style="font-size:10px;color:#94a3b8;font-weight:normal;">v2.60</small></div>
+    <div class="logo">MJERE<span>NJE</span> <small style="font-size:10px;color:#94a3b8;font-weight:normal;">v2.61</small></div>
     <div class="header-right">
       <button id="btnExport" onclick="exportNalozi()" style="background:#1e293b; color:#34d399; border:1px solid #334155; padding:6px 10px; border-radius:6px; font-size:12px; font-weight:bold; cursor:pointer;">📥 Export mjerenja</button>
       <button id="btnPinNav" class="btn-pin-nav" onclick="openPinModal()">⚙️ PIN-ovi</button>
@@ -3028,7 +3028,33 @@
     }
     function zaboraviLaser() { try { localStorage.removeItem(LASER_KEY); } catch (e) {} laserIme = ''; setLaserStatus('Laser zaboravljen – dodirni "Spoji laser" i odaberi novi', '#fbbf24'); }
 
-    async function laserConnect(sviUredaji) {
+    // AUTOMATSKO SPAJANJE: zapamćeni laser se spoji sam čim se upali (Chrome s podrškom za getDevices/watchAdvertisements)
+    let laserAutoRadi = false;
+    async function laserAutoSpoj() {
+      try {
+        if (!navigator.bluetooth || !navigator.bluetooth.getDevices) return;
+        const z = laserZapamceni(); if (!z || !z.id) return;
+        const d = (await navigator.bluetooth.getDevices()).find(x => x.id === z.id);
+        if (!d || !d.watchAdvertisements) return;
+        if (!d.__autoSlusa) {
+          d.__autoSlusa = true;
+          d.addEventListener('advertisementreceived', async () => {
+            if (laserAutoRadi || (laserDevice && laserDevice.gatt && laserDevice.gatt.connected)) return;
+            laserAutoRadi = true;
+            try { await laserConnect(false, d); } finally { laserAutoRadi = false; }
+          });
+          d.addEventListener('gattserverdisconnected', () => setTimeout(laserAutoSpoj, 1500));
+        }
+        if (!(laserDevice && laserDevice.gatt && laserDevice.gatt.connected)) {
+          if (!d.watchingAdvertisements) await d.watchAdvertisements();
+          setLaserStatus('Čekam ' + z.ime + ' – upali ga i spojit će se sam', 'var(--text-muted)');
+        }
+      } catch (e) { /* preglednik ne podržava – ostaje gumb "Spoji laser" */ }
+    }
+    window.addEventListener('load', () => setTimeout(laserAutoSpoj, 1500));
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') setTimeout(laserAutoSpoj, 800); });
+
+    async function laserConnect(sviUredaji, gotov) {
       if (!navigator.bluetooth) {
         alert('Ovaj preglednik ne podržava spajanje lasera.\n\nAndroid: otvori aplikaciju u Chromeu.\niPhone/iPad: otvori aplikaciju u aplikaciji Bluefy.');
         return;
@@ -3036,8 +3062,10 @@
       try {
         const zap = sviUredaji === true ? null : laserZapamceni();
         let izMemorije = null;
-        if (zap) { setLaserStatus('Spajam ' + zap.ime + '...', '#fbbf24'); izMemorije = await laserIzMemorije(); }
-        if (izMemorije) { laserDevice = izMemorije; laserIme = zap.ime; }
+        if (gotov) { laserDevice = gotov; laserIme = (zap && zap.ime) || 'Laser'; setLaserStatus('Spajam ' + laserIme + '...', '#fbbf24'); }
+        else if (zap) { setLaserStatus('Spajam ' + zap.ime + '...', '#fbbf24'); izMemorije = await laserIzMemorije(); }
+        if (gotov) { /* automatski – bez popisa */ }
+        else if (izMemorije) { laserDevice = izMemorije; laserIme = zap.ime; }
         else {
         laserIme = '';
         setLaserStatus('Tražim laser... Bosch GLM (100-25 C, 50-27 C...) se u popisu vidi BEZ IMENA (prazno / Unknown / Nepoznat uređaj) – odaberi tu stavku.', '#fbbf24');
@@ -3075,6 +3103,7 @@
         setLaserStatus('Spojeno: ' + laserIme + ' – klikni u polje i mjeri', '#34d399');
         if (!mjFokusMjera(mjAktivniRed)) { const firstEmpty = Array.from(document.querySelectorAll('#mjereList .mj-num')).find(x => !x.value); if (firstEmpty) firstEmpty.focus(); }
       } catch (e) {
+        if (gotov) { setLaserStatus('Čekam ' + (laserIme || 'laser') + ' – upali ga i spojit će se sam', 'var(--text-muted)'); setTimeout(laserAutoSpoj, 3000); return; }
         if (e && e.name === 'NotFoundError') {
           const el = document.getElementById('laserStatus');
           if (el) { el.style.color = '#fbbf24'; el.innerHTML = 'Laser nije pronađen. <b>Bosch GLM 100-25 C / 50-27 C nema ime u popisu</b> – traži stavku bez imena (Unknown / Nepoznat uređaj). Provjeri i: Bosch MeasureOn mora biti zatvoren (drži laser), laser nije spojen na drugi uređaj (iPad, DISTO Plan – zatvori), na laseru uključen BT (Leica: Bluetooth način <b>App</b>, ne tipkovnica), na mobitelu uključena <b>Lokacija</b>.'; }
