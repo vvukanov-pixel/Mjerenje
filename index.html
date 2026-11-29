@@ -257,7 +257,7 @@
   </div>
 
   <header>
-    <div class="logo">TEREN<span>RAD</span> <small style="font-size:10px;color:#94a3b8;font-weight:normal;">v2.59</small></div>
+    <div class="logo">TEREN<span>RAD</span> <small style="font-size:10px;color:#94a3b8;font-weight:normal;">v2.60</small></div>
     <div class="header-right">
       <button id="btnExport" onclick="exportNalozi()" style="background:#1e293b; color:#34d399; border:1px solid #334155; padding:6px 10px; border-radius:6px; font-size:12px; font-weight:bold; cursor:pointer;">📥 Export mjerenja</button>
       <button id="btnPinNav" class="btn-pin-nav" onclick="openPinModal()">⚙️ PIN-ovi</button>
@@ -1129,7 +1129,7 @@
       renderPredloske();
       modal.style.display = 'flex';
     }
-    function zatvoriPredloske() { const m = document.getElementById('predlosciModal'); if (m) m.style.display = 'none'; }
+    function zatvoriPredloske() { const m = document.getElementById('predlosciModal'); const bio = m && m.style.display !== 'none'; if (m) m.style.display = 'none'; if (bio && predlozakZa != null) setTimeout(() => mjFokusMjera(predlozakZa), 50); }
     function renderPredloske() {
       const modal = document.getElementById('predlosciModal');
       const tabs = Object.keys(PREDLOSCI).map(k => `<button type="button" onclick="predlozakKat='${k}';renderPredloske()" style="padding:9px 12px;border-radius:7px;border:1px solid #334155;font-weight:bold;font-size:13px;cursor:pointer;background:${k === predlozakKat ? '#0284c7' : '#1e293b'};color:#fff;">${k}</button>`).join('');
@@ -1163,9 +1163,7 @@
       if (biloAlu && (predlozakKat === 'Prozori' || predlozakKat === 'Balkonska vrata')) arr[i].vrsta = 'ALU otvori';
       zatvoriPredloske();
       const done = mjSet(arr); renderMjere(true);
-      const prost = document.querySelectorAll('#mjereList .mj-row')[i];
-      const inp = prost ? prost.querySelector('input[placeholder^="Prostorija"]') : null;
-      if (inp && !inp.value) inp.focus();
+      mjFokusMjera(i);
       await done;
     }
     let rucnoKrila = new Set();
@@ -2293,14 +2291,32 @@
       const p = projects.find(item => item.id === selectedId); if (!p) return true;
       return confirm(`${sto} u POSTOJEĆI nalog:\n\n${p.name || '-'} (${p.date || ''})\n\nAko mjeriš novog klijenta, stisni Odustani pa ➕ Novo mjerenje.`);
     }
+    // kursor uvijek u mjeru (širina) – ručno se upisuju samo opisna polja (prostorija, boja, napomena)
+    let mjAktivniRed = null;
+    document.addEventListener('focusin', e => {
+      try { const r = e.target.closest && e.target.closest('#mjereList .mj-row'); if (r) mjAktivniRed = Array.from(document.querySelectorAll('#mjereList .mj-row')).indexOf(r); } catch (x) {}
+    });
+    function mjPoljaReda(i) { const r = document.querySelectorAll('#mjereList .mj-row')[i]; return r ? Array.from(r.querySelectorAll('.mj-num')) : []; }
+    function mjFokusMjera(i) {
+      try {
+        const n = document.querySelectorAll('#mjereList .mj-row').length; if (!n) return false;
+        if (i == null || i < 0 || i >= n) i = n - 1;
+        const f = mjPoljaReda(i); const t = f.find(x => !x.value) || f[0];
+        if (!t) return false;
+        mjAktivniRed = i;
+        try { t.focus({ preventScroll: true }); } catch (x) { t.focus(); }
+        try { t.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (x) {}
+        return true;
+      } catch (e) { return false; }
+    }
     async function noviProizvod(v) {
       mjPickOpen = false;
       if (!potvrdiPostojeciNalog('Dodaješ proizvod „' + v + '“')) { renderMjAdd(mjGet().length); return; }
       await addOtvor();
       const i = mjGet().length - 1;
       await promijeniVrstu(i, v);
-      const rows = document.querySelectorAll('#mjereList .mj-row');
-      if (rows[i]) { try { rows[i].scrollIntoView({ block: 'start', behavior: 'smooth' }); } catch (e) {} }
+      const m = document.getElementById('predlosciModal');
+      if (!(m && m.style.display !== 'none')) mjFokusMjera(i);   // bez predloška – odmah u mjeru
     }
 
     async function addOtvor() {
@@ -2951,8 +2967,7 @@
         if (!laserDevice.name && !leica) laserIme = 'Bosch GLM';
         try { localStorage.setItem(LASER_KEY, JSON.stringify({ id: laserDevice.id, ime: laserIme })); } catch (x) {}
         setLaserStatus('Spojeno: ' + laserIme + ' – klikni u polje i mjeri', '#34d399');
-        const firstEmpty = Array.from(document.querySelectorAll('#mjereList .mj-num')).find(x => !x.value);
-        if (firstEmpty) firstEmpty.focus();
+        if (!mjFokusMjera(mjAktivniRed)) { const firstEmpty = Array.from(document.querySelectorAll('#mjereList .mj-num')).find(x => !x.value); if (firstEmpty) firstEmpty.focus(); }
       } catch (e) {
         if (e && e.name === 'NotFoundError') {
           const el = document.getElementById('laserStatus');
@@ -2990,7 +3005,9 @@
       const fields = Array.from(document.querySelectorAll('#mjereList .mj-num'));
       if (fields.length === 0) { setLaserStatus('Izmjereno ' + mm + ' mm – prvo dodaj proizvod (+ Novi proizvod)', '#fbbf24'); return; }
       const active = document.activeElement;
-      const target = fields.includes(active) ? active : (fields.find(f => !f.value) || null);
+      let red = mjAktivniRed; const nRed = document.querySelectorAll('#mjereList .mj-row').length;
+      if (red == null || red < 0 || red >= nRed) red = nRed - 1;
+      const target = fields.includes(active) ? active : (mjPoljaReda(red).find(f => !f.value) || fields.find(f => !f.value) || null);
       if (!target) { setLaserStatus('Izmjereno ' + mm + ' mm – sva polja su puna, klikni u polje ili dodaj otvor', '#fbbf24'); return; }
       target.value = mm;
       try { target.dispatchEvent(new Event('input', { bubbles: true })); target.dispatchEvent(new Event('change', { bubbles: true })); }
