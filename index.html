@@ -257,7 +257,7 @@
   </div>
 
   <header>
-    <div class="logo">TEREN<span>RAD</span> <small style="font-size:10px;color:#94a3b8;font-weight:normal;">v2.51</small></div>
+    <div class="logo">TEREN<span>RAD</span> <small style="font-size:10px;color:#94a3b8;font-weight:normal;">v2.52</small></div>
     <div class="header-right">
       <button id="btnExport" onclick="exportNalozi()" style="background:#1e293b; color:#34d399; border:1px solid #334155; padding:6px 10px; border-radius:6px; font-size:12px; font-weight:bold; cursor:pointer;">📥 Export mjerenja</button>
       <button id="btnPinNav" class="btn-pin-nav" onclick="openPinModal()">⚙️ PIN-ovi</button>
@@ -3619,7 +3619,8 @@
       }
 
       // === SEMAFOR SUSTAV ===
-      const hasMeasure = (p.images && p.images.length > 0);
+      // mjerenje je gotovo ako ima skicu/sliku ILI upisane mjere proizvoda (ili foto-mjere)
+      const hasMeasure = (p.images && p.images.length > 0) || (Array.isArray(p.mjere) && p.mjere.some(m => m && (m.foto || ['sirina', 'visina', 's_g', 's_s', 's_d', 'v_l', 'v_s', 'v_d', 'k_s1', 'k_d1', 'n_sg', 'p_l', 'a', 'b'].some(k => String(m[k] || '').trim()))));
       const hasOffer = !!p.offerDoc;
       const hasRn = !!p.rnDoc;
       const posList = p.positions || [];
