@@ -257,7 +257,7 @@
   </div>
 
   <header>
-    <div class="logo">TEREN<span>RAD</span> <small style="font-size:10px;color:#94a3b8;font-weight:normal;">v2.55</small></div>
+    <div class="logo">TEREN<span>RAD</span> <small style="font-size:10px;color:#94a3b8;font-weight:normal;">v2.56</small></div>
     <div class="header-right">
       <button id="btnExport" onclick="exportNalozi()" style="background:#1e293b; color:#34d399; border:1px solid #334155; padding:6px 10px; border-radius:6px; font-size:12px; font-weight:bold; cursor:pointer;">📥 Export mjerenja</button>
       <button id="btnPinNav" class="btn-pin-nav" onclick="openPinModal()">⚙️ PIN-ovi</button>
@@ -1014,14 +1014,29 @@
     function krilaOf(m) { return (Array.isArray(m.krila) && m.krila.length) ? m.krila : defaultKrila(m.tip, m.strana); }
     // Pogled na shemu: zadano IZVANA; krila se spremaju uvijek kao pogled iznutra (kao u Stijenama), izvana se crtež samo zrcali
     function jeIzvana(m) { return !m || m.pogled !== 'iznutra'; }
-    function imaPogled(m) { const t = (m && m.tip) || ''; return !!vrstaOf(m) && !jeNovogradnja(m) && !jeZaluzina(m) && !jeKlupcica(m) && !/Pergola|Komarnik|Sobna|Garažna/.test(t); }
+    function imaPogled(m) { const t = (m && m.tip) || ''; return !!(m && vrstaOf(m)) && !jeKlupcica(m) && !/Sobna/.test(t) && vrstaOf(m) !== 'Sobna vrata'; }
+    // oznaka pogleda na velikim shemama (građevinski otvor, žaluzine, garažna, pergola) – tamo se crtež ne zrcali, samo piše koji je pogled
+    function oznaciPogled(svg, m) {
+      try {
+        if (!svg || !imaPogled(m)) return svg;
+        const vb = /^\s*<svg[^>]*viewBox="0 0 ([0-9.]+) ([0-9.]+)"/.exec(svg); if (!vb) return svg;
+        const W = +vb[1], txt = jeIzvana(m) ? 'POGLED IZVANA' : 'POGLED IZNUTRA', fs = Math.round(W * 0.028), tw = txt.length * fs * 0.62;
+        const g = `<rect x="${W - tw - 18}" y="6" width="${tw + 12}" height="${fs + 12}" rx="6" fill="#0284c7"/><text x="${W - 12}" y="${fs + 10}" text-anchor="end" font-size="${fs}" font-weight="bold" fill="#fff">${txt}</text>`;
+        const k = svg.lastIndexOf('</svg>'); return svg.slice(0, k) + g + svg.slice(k);
+      } catch (e) { return svg; }
+    }
     function pogledIzbor(m, i) {
       if (!imaPogled(m)) return '';
       const iz = jeIzvana(m);
       const cb = (val, txt, on) => `<label class="mj-lbl" style="display:flex;align-items:center;gap:4px;font-weight:${on ? 'bold' : 'normal'};${on ? 'color:#38bdf8;' : ''}"><input type="checkbox" style="width:auto;" ${on ? 'checked' : ''} onchange="postaviPogled(${i}, '${val}', this.checked)"> ${txt}</label>`;
       return `<span style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">${cb('izvana', 'Pogled izvana', iz)}${cb('iznutra', 'Pogled iznutra', !iz)}</span>`;
     }
-    function postaviPogled(i, val, on) { postaviPolje(i, 'pogled', on ? val : (val === 'izvana' ? 'iznutra' : 'izvana')); }
+    async function postaviPogledSvima(val) {
+      const arr = mjGet().map(x => Object.assign({}, x));
+      arr.forEach(m => { if (imaPogled(m)) m.pogled = val; });
+      const done = mjSet(arr); renderMjere(true); try { renderCrtez(); } catch (e) {} await done;
+    }
+    function postaviPogled(i, val, on) { return postaviPolje(i, 'pogled', on ? val : (val === 'izvana' ? 'iznutra' : 'izvana')); }
     function krLabelPogled(c, m) {
       const l = krLabel(c);
       if (jeIzvana(m)) return l.replace(/-L$/, '-#').replace(/-D$/, '-L').replace(/-#$/, '-D').replace('←', '#').replace('→', '←').replace('#', '→');
@@ -1890,7 +1905,14 @@
       if (mjere.length === 0) {
         list.innerHTML = '<div style="font-size:13px; color:var(--text-muted);">Još nema proizvoda – dodirni <b>+ Novi proizvod</b>.</div>';
       } else {
-        list.innerHTML = mjere.map((m, i) => `
+        const sPogledom = mjere.filter(imaPogled);
+        const sviIzvana = sPogledom.every(jeIzvana), sviIznutra = sPogledom.every(m => !jeIzvana(m));
+        const svi = sPogledom.length < 2 ? '' : `<div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-bottom:8px;padding:8px 10px;border-radius:8px;background:#0b1730;border:1px solid #0284c7;">
+            <b style="font-size:13px;color:#38bdf8;">Pogled za sve otvore:</b>
+            <label class="mj-lbl" style="display:flex;align-items:center;gap:4px;"><input type="checkbox" style="width:auto;" ${sviIzvana ? 'checked' : ''} onchange="postaviPogledSvima(this.checked ? 'izvana' : 'iznutra')"> Izvana</label>
+            <label class="mj-lbl" style="display:flex;align-items:center;gap:4px;"><input type="checkbox" style="width:auto;" ${sviIznutra ? 'checked' : ''} onchange="postaviPogledSvima(this.checked ? 'iznutra' : 'izvana')"> Iznutra</label>
+          </div>`;
+        list.innerHTML = svi + mjere.map((m, i) => `
           <div class="mj-row">
             <div class="mj-head">
               <b style="font-size:13px;">${i + 1}.</b>
@@ -1987,7 +2009,7 @@
       const fy = y0 + kb, fh = h - kb;
       const naslov = `${i + 1}. ${m.vrsta === 'ALU otvori' ? 'ALU ' : ''}${/Komarnik/.test(tip) ? 'Komarnik – ' + (m.komarnik || KOMARNICI[0]) : tip}${imaStranu(tip) ? ' ' + (m.strana === 'D' ? 'D' : 'L') : ''}${m.prostorija ? ' – ' + m.prostorija : ''}`;
       const zrcalo = !/Sobna|Komarnik|Garažna/.test(tip) && jeIzvana(m);
-      const pogledTxt = /Sobna|Komarnik|Garažna/.test(tip) ? '' : (jeIzvana(m) ? 'pogled izvana' : 'pogled iznutra');
+      const pogledTxt = /Sobna/.test(tip) ? '' : (jeIzvana(m) ? 'pogled izvana' : 'pogled iznutra');
       const podnaslov = [pogledTxt, /Garažna/.test(tip) ? ['c1', 'c2', 'd'].filter(k => m[k] !== undefined && m[k] !== '').map(k => k.toUpperCase() + ' ' + m[k]).join('  ') : '', m.boja, rol ? ('roleta' + (K > 0 ? ' – kutija ' + K + ' u mjeri' : '')) : '', m.dubina ? 'špaleta ' + m.dubina : ''].filter(Boolean).join(' · ');
       let svgW = Math.max(w + 54 + (rol ? 34 : 0), 190, naslov.length * 6.3 + 10);
       svgW = Math.max(svgW, podnaslov.length * 5.6 + 10);
@@ -2144,6 +2166,10 @@
       mo.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:8px;">
           <button type="button" onclick="uvecajCrtez(${(i - 1 + n) % n})" style="background:#334155;color:#fff;border:none;border-radius:8px;padding:10px 14px;font-size:16px;" ${n < 2 ? 'disabled' : ''}>‹</button>
           <b style="color:#fff;font-size:14px;">${i + 1} / ${n} – dvoprstom možeš još povećati</b>
+          ${imaPogled(m) ? `<span style="display:flex;gap:10px;color:#fff;font-size:14px;">
+            <label style="display:flex;align-items:center;gap:4px;"><input type="checkbox" style="width:18px;height:18px;" ${jeIzvana(m) ? 'checked' : ''} onchange="postaviPogled(${i}, 'izvana', this.checked).then(() => uvecajCrtez(${i}))"> Izvana</label>
+            <label style="display:flex;align-items:center;gap:4px;"><input type="checkbox" style="width:18px;height:18px;" ${!jeIzvana(m) ? 'checked' : ''} onchange="postaviPogled(${i}, 'iznutra', this.checked).then(() => uvecajCrtez(${i}))"> Iznutra</label>
+          </span>` : ''}
           <button type="button" onclick="uvecajCrtez(${(i + 1) % n})" style="background:#334155;color:#fff;border:none;border-radius:8px;padding:10px 14px;font-size:16px;" ${n < 2 ? 'disabled' : ''}>›</button>
           <button type="button" onclick="document.getElementById('crtezZoom').style.display='none'" style="background:#dc2626;color:#fff;border:none;border-radius:8px;padding:10px 14px;font-size:16px;font-weight:bold;">✕</button>
         </div>
@@ -4340,6 +4366,15 @@
     populateUserDropdowns();
     checkWorkerAuth();
   </script>
+<script>
+  try {
+    const _ng = ngShema, _zal = zalShema, _gar = garazaShema, _per = pergolaShema;
+    ngShema = function (m, i, s) { return oznaciPogled(_ng(m, i, s), m); };
+    zalShema = function (m, i, s) { return oznaciPogled(_zal(m, i, s), m); };
+    garazaShema = function (m, i, s) { return oznaciPogled(_gar(m, i, s), m); };
+    pergolaShema = function (m, i, s) { return oznaciPogled(_per(m, i, s), m); };
+  } catch (e) {}
+</script>
 <script>
 /* v2.54: automatsko osvježavanje kad izađe nova verzija.
    Na povratku u aplikaciju (ili pri otvaranju) provjeri verziju na serveru; ako je nova i ništa se ne radi
