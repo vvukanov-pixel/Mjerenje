@@ -257,7 +257,7 @@
   </div>
 
   <header>
-    <div class="logo">TEREN<span>RAD</span> <small style="font-size:10px;color:#94a3b8;font-weight:normal;">v2.52</small></div>
+    <div class="logo">TEREN<span>RAD</span> <small style="font-size:10px;color:#94a3b8;font-weight:normal;">v2.53</small></div>
     <div class="header-right">
       <button id="btnExport" onclick="exportNalozi()" style="background:#1e293b; color:#34d399; border:1px solid #334155; padding:6px 10px; border-radius:6px; font-size:12px; font-weight:bold; cursor:pointer;">📥 Export mjerenja</button>
       <button id="btnPinNav" class="btn-pin-nav" onclick="openPinModal()">⚙️ PIN-ovi</button>
@@ -327,7 +327,7 @@
             <span style="font-size: 12px; font-weight: bold; color: var(--text-muted);">SVI NALOZI</span>
             <button onclick="showMonterView()" style="background: var(--accent); color: white; border: none; padding: 4px 8px; border-radius: 5px; font-size: 11px; font-weight: bold; cursor: pointer;">+ Novo</button>
           </div>
-          <input type="text" id="searchQuery" class="search-input" placeholder="🔍 Pretraži klijenta ili lokaciju..." oninput="renderSidebar()">
+          <input type="text" id="searchQuery" class="search-input" placeholder="🔍 Pretraži klijenta ili lokaciju..." oninput="renderSidebar(); clearTimeout(window.__srchT); window.__srchT = setTimeout(prviIzFiltera, 500);">
           <div id="statusFilters" style="display:flex; flex-wrap:wrap; gap:4px; margin-top:8px; max-height:90px; overflow-y:auto;"></div>
         </div>
         <div class="sidebar-list" id="projectList">
@@ -3189,6 +3189,15 @@
     function setStatusFilter(f) {
       currentStatusFilter = f;
       renderSidebar();
+      prviIzFiltera();
+    }
+    // nakon promjene filtera/pretrage: ako odabrani nalog nije na popisu, desno otvori prvi s popisa (na računalu)
+    function prviIzFiltera() {
+      try {
+        const l = window.__zadnjiFiltered || [];
+        if (!l.length || window.innerWidth <= 900) return;
+        if (!l.some(p => p.id === selectedId)) openDetails(l[0].id);
+      } catch (e) {}
     }
 
     function renderSidebar() {
@@ -3228,6 +3237,7 @@
         return nameMatch || locMatch;
       });
 
+      window.__zadnjiFiltered = filtered;
       if (filtered.length === 0) {
         list.innerHTML = `<p style="padding: 20px; font-size: 12px; color: var(--text-muted); text-align: center;">Nema naloga u ovom filteru.</p>`;
         return;
