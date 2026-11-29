@@ -257,7 +257,7 @@
   </div>
 
   <header>
-    <div class="logo">TEREN<span>RAD</span> <small style="font-size:10px;color:#94a3b8;font-weight:normal;">v2.54</small></div>
+    <div class="logo">TEREN<span>RAD</span> <small style="font-size:10px;color:#94a3b8;font-weight:normal;">v2.55</small></div>
     <div class="header-right">
       <button id="btnExport" onclick="exportNalozi()" style="background:#1e293b; color:#34d399; border:1px solid #334155; padding:6px 10px; border-radius:6px; font-size:12px; font-weight:bold; cursor:pointer;">📥 Export mjerenja</button>
       <button id="btnPinNav" class="btn-pin-nav" onclick="openPinModal()">⚙️ PIN-ovi</button>
@@ -396,7 +396,7 @@
               <div id="mjereList"></div>
               <div id="mjAdd" style="margin-top:10px;"></div>
               <datalist id="bojeLista"><option>Bijelo</option><option>Orah</option><option>Zlatni hrast</option><option>Antracit</option><option>Bijelo/Antracit</option><option>Bijelo/Orah</option><option>Bijelo/Zlatni hrast</option></datalist>
-              <div style="font-size:10px; color:var(--text-muted); margin-top:4px;">Dodirni 🖼 Predložak za odabir sheme otvora (pogled iznutra). "ručno uredi" služi samo za posebne slučajeve. Dodirni krilo za promjenu.</div>
+              <div style="font-size:10px; color:var(--text-muted); margin-top:4px;">Dodirni 🖼 Predložak za odabir sheme otvora. Shema je zadano u pogledu izvana – kućicom "Pogled iznutra" se okreće. "ručno uredi" služi samo za posebne slučajeve. Dodirni krilo za promjenu.</div>
             </div><span id="mjereAnchor"></span>
           </div>
 
@@ -1012,6 +1012,21 @@
       return ['F'];
     }
     function krilaOf(m) { return (Array.isArray(m.krila) && m.krila.length) ? m.krila : defaultKrila(m.tip, m.strana); }
+    // Pogled na shemu: zadano IZVANA; krila se spremaju uvijek kao pogled iznutra (kao u Stijenama), izvana se crtež samo zrcali
+    function jeIzvana(m) { return !m || m.pogled !== 'iznutra'; }
+    function imaPogled(m) { const t = (m && m.tip) || ''; return !!vrstaOf(m) && !jeNovogradnja(m) && !jeZaluzina(m) && !jeKlupcica(m) && !/Pergola|Komarnik|Sobna|Garažna/.test(t); }
+    function pogledIzbor(m, i) {
+      if (!imaPogled(m)) return '';
+      const iz = jeIzvana(m);
+      const cb = (val, txt, on) => `<label class="mj-lbl" style="display:flex;align-items:center;gap:4px;font-weight:${on ? 'bold' : 'normal'};${on ? 'color:#38bdf8;' : ''}"><input type="checkbox" style="width:auto;" ${on ? 'checked' : ''} onchange="postaviPogled(${i}, '${val}', this.checked)"> ${txt}</label>`;
+      return `<span style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">${cb('izvana', 'Pogled izvana', iz)}${cb('iznutra', 'Pogled iznutra', !iz)}</span>`;
+    }
+    function postaviPogled(i, val, on) { postaviPolje(i, 'pogled', on ? val : (val === 'izvana' ? 'iznutra' : 'izvana')); }
+    function krLabelPogled(c, m) {
+      const l = krLabel(c);
+      if (jeIzvana(m)) return l.replace(/-L$/, '-#').replace(/-D$/, '-L').replace(/-#$/, '-D').replace('←', '#').replace('→', '←').replace('#', '→');
+      return l;
+    }
     function krLabel(c) {
       // interne oznake ostaju (ON/O/N), prikaz po našem nazivlju
       const [t, k] = c.split('-');
@@ -1109,7 +1124,7 @@
         if (predlozakKat === 'Vrata' && curV === 'Ulazna vrata' && /Sobna/.test(tip)) return '';
         if (predlozakKat === 'Vrata' && curV === 'Sobna vrata' && !/Sobna/.test(tip)) return '';
         const [W, H] = predlozakVelicina(predlozakKat, krila.length);
-        const svg = crtezOtvora({ tip, krila, nadsvjetlo: nad || '', donje: dol || '', sirina: W, visina: H }, 0, { mini: true, size: 76 });
+        const svg = crtezOtvora({ tip, krila, nadsvjetlo: nad || '', donje: dol || '', sirina: W, visina: H, pogled: (mjGet()[predlozakZa] || {}).pogled }, 0, { mini: true, size: 76 });
         return `<button type="button" onclick="primijeniPredlozak(${idx})" style="background:#e5e7eb;border:2px solid #64748b;border-radius:8px;width:96px;height:96px;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:2px;">${svg}</button>`;
       }).join('');
       modal.innerHTML = `<div style="background:#0f172a;border:1px solid #334155;border-radius:12px;padding:14px;max-width:760px;width:100%;">
@@ -1119,7 +1134,7 @@
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px;">${tabs}</div>
         <div style="display:flex;flex-wrap:wrap;gap:8px;">${items}</div>
-        <div style="font-size:11px;color:#94a3b8;margin-top:10px;">Pogled iznutra. Roletu, boju i mjere upisuješ nakon odabira.</div>
+        <div style="font-size:12px;color:#38bdf8;margin-top:10px;font-weight:bold;">${jeIzvana(mjGet()[predlozakZa]) ? 'Pogled IZVANA' : 'Pogled IZNUTRA'} <span style="color:#94a3b8;font-weight:normal;">(mijenja se kućicom kod proizvoda). Roletu, boju i mjere upisuješ nakon odabira.</span></div>
       </div>`;
     }
     async function primijeniPredlozak(idx) {
@@ -1900,11 +1915,12 @@
               </button>`}
               ${/Komarnik/.test(m.tip || '') ? '' : /Sobna/.test(m.tip || '') ? sobnaStrana(m, i) : jeVrataTip(m.tip) ? '' : `<label class="mj-lbl" style="display:flex;align-items:center;gap:4px;"><input type="checkbox" style="width:auto;" ${m.roleta ? 'checked' : ''} onchange="postaviPolje(${i}, 'roleta', this.checked)"> Roleta</label>
               <button type="button" onclick="toggleRucno(${i})" style="background:none;border:none;color:#94a3b8;font-size:11px;cursor:pointer;text-decoration:underline;">${rucnoKrila.has(i) ? 'sakrij ručno' : 'ručno uredi'}</button>`}
+              ${pogledIzbor(m, i)}
             </div>`}
             ${jeVrataTip(m.tip) || /Sobna/.test(m.tip || '') || !rucnoKrila.has(i) ? '' : `
             <div class="mj-krila">
               <span class="mj-lbl">Krila:</span>
-              ${krilaOf(m).map((c, k) => `<button type="button" class="kr-chip" onclick="promijeniKrila(${i}, 'ciklus', ${k})" title="Dodirni za promjenu">${krLabel(c)}</button>`).join('')}
+              ${(() => { const b = krilaOf(m).map((c, k) => `<button type="button" class="kr-chip" onclick="promijeniKrila(${i}, 'ciklus', ${k})" title="Dodirni za promjenu">${krLabelPogled(c, m)}</button>`); return (jeIzvana(m) ? b.reverse() : b).join(''); })()}
               <button type="button" class="kr-pm" onclick="promijeniKrila(${i}, 'makni')">−</button>
               <button type="button" class="kr-pm" onclick="promijeniKrila(${i}, 'dodaj')">+</button>
             </div>
@@ -1970,7 +1986,9 @@
       const kb = rol ? Math.min(Math.max((K > 0 ? K : H * 0.1) * sc, 9), h * 0.5) : 0;
       const fy = y0 + kb, fh = h - kb;
       const naslov = `${i + 1}. ${m.vrsta === 'ALU otvori' ? 'ALU ' : ''}${/Komarnik/.test(tip) ? 'Komarnik – ' + (m.komarnik || KOMARNICI[0]) : tip}${imaStranu(tip) ? ' ' + (m.strana === 'D' ? 'D' : 'L') : ''}${m.prostorija ? ' – ' + m.prostorija : ''}`;
-      const podnaslov = [/Garažna/.test(tip) ? ['c1', 'c2', 'd'].filter(k => m[k] !== undefined && m[k] !== '').map(k => k.toUpperCase() + ' ' + m[k]).join('  ') : '', m.boja, rol ? ('roleta' + (K > 0 ? ' – kutija ' + K + ' u mjeri' : '')) : '', m.dubina ? 'špaleta ' + m.dubina : ''].filter(Boolean).join(' · ');
+      const zrcalo = !/Sobna|Komarnik|Garažna/.test(tip) && jeIzvana(m);
+      const pogledTxt = /Sobna|Komarnik|Garažna/.test(tip) ? '' : (jeIzvana(m) ? 'pogled izvana' : 'pogled iznutra');
+      const podnaslov = [pogledTxt, /Garažna/.test(tip) ? ['c1', 'c2', 'd'].filter(k => m[k] !== undefined && m[k] !== '').map(k => k.toUpperCase() + ' ' + m[k]).join('  ') : '', m.boja, rol ? ('roleta' + (K > 0 ? ' – kutija ' + K + ' u mjeri' : '')) : '', m.dubina ? 'špaleta ' + m.dubina : ''].filter(Boolean).join(' · ');
       let svgW = Math.max(w + 54 + (rol ? 34 : 0), 190, naslov.length * 6.3 + 10);
       svgW = Math.max(svgW, podnaslov.length * 5.6 + 10);
       const svgH = h + 64 + (podnaslov ? 12 : 0);
@@ -2018,7 +2036,7 @@
         }
         if (t === 'F') {
           r += `<rect x="${x}" y="${y}" width="${cw}" height="${ch}" fill="#bae6fd" stroke="#0369a1" stroke-width="0.8"/>`;
-          r += `<text x="${x + cw / 2}" y="${y + ch / 2 + 4}" text-anchor="middle" font-size="${Math.min(13, cw / 3)}" font-weight="bold" fill="#0369a1">F</text>`;
+          r += `<text x="${x + cw / 2}" y="${y + ch / 2 + 4}" text-anchor="middle" font-size="${Math.min(13, cw / 3)}" font-weight="bold" fill="#0369a1"${zrcalo ? ` transform="translate(${2 * (x + cw / 2)},0) scale(-1,1)"` : ''}>F</text>`;
           return r;
         }
         // pokretno krilo: okvir krila
@@ -2068,6 +2086,7 @@
         o += `<rect x="${x0}" y="${y0}" width="${w}" height="${h}" fill="#e2e8f0" stroke="${plava}" stroke-width="3"/>`;
         for (let k = 1; k < 5; k++) o += `<line x1="${x0}" y1="${y0 + h * k / 5}" x2="${x0 + w}" y2="${y0 + h * k / 5}" stroke="#64748b" stroke-width="1"/>`;
       } else {
+        const o0 = o.length;
         o += `<rect x="${x0}" y="${fy}" width="${w}" height="${fh}" fill="${/Grilje/.test(tip) ? '#6b4430' : '#e0f2fe'}" stroke="${/Grilje/.test(tip) ? '#3b2416' : plava}" stroke-width="3"/>`;
         const ok = 4, ix = x0 + ok, iw = w - 2 * ok;
         let iy = fy + ok, ih = fh - 2 * ok;
@@ -2083,6 +2102,7 @@
         }
         const kr = krilaOf(m), n = kr.length, gap = 2, cw = (iw - gap * (n - 1)) / n;
         kr.forEach((c, k) => { o += crtaj(c, ix + k * (cw + gap), iy, cw, ih); });
+        if (zrcalo) o = o.slice(0, o0) + `<g transform="translate(${2 * x0 + w},0) scale(-1,1)">${o.slice(o0)}</g>`;
       }
 
       if (mini) return `<svg xmlns="http://www.w3.org/2000/svg" width="${w + 6}" height="${h + 6}" viewBox="0 0 ${w + 6} ${h + 6}">${o}</svg>`;
