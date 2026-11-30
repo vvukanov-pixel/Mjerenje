@@ -257,7 +257,7 @@
   </div>
 
   <header>
-    <div class="logo">TEREN<span>RAD</span> <small style="font-size:10px;color:#94a3b8;font-weight:normal;">v2.61</small></div>
+    <div class="logo">TEREN<span>RAD</span> <small style="font-size:10px;color:#94a3b8;font-weight:normal;">v2.62</small></div>
     <div class="header-right">
       <button id="btnExport" onclick="exportNalozi()" style="background:#1e293b; color:#34d399; border:1px solid #334155; padding:6px 10px; border-radius:6px; font-size:12px; font-weight:bold; cursor:pointer;">📥 Export mjerenja</button>
       <button id="btnPinNav" class="btn-pin-nav" onclick="openPinModal()">⚙️ PIN-ovi</button>
@@ -544,7 +544,26 @@
 
     firebase.initializeApp(firebaseConfig);
     const db = firebase.firestore();
+    // stabilnija živa veza (neke mreže/WiFi tiho prekidaju websocket pa se promjene ne vide)
+    try { db.settings({ experimentalAutoDetectLongPolling: true, merge: true }); } catch (e) { console.warn('settings', e); }
     const storage = firebase.storage();
+    // kad se vratiš na aplikaciju (ili se vrati internet) – ponovno spoji vezu s bazom da odmah stignu promjene s drugih uređaja
+    (function () {
+      let skriveno = 0, radim = false;
+      async function ponovnoSpoji() {
+        if (radim || !navigator.onLine) return; radim = true;
+        try { await db.disableNetwork(); await db.enableNetwork(); } catch (e) { console.warn('reconnect', e); }
+        radim = false;
+      }
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'hidden') skriveno = Date.now();
+        else if (skriveno && Date.now() - skriveno > 20000) ponovnoSpoji();
+      });
+      window.addEventListener('online', ponovnoSpoji);
+      let zadnjiFokus = Date.now();
+      window.addEventListener('focus', () => { if (Date.now() - zadnjiFokus > 60000) ponovnoSpoji(); zadnjiFokus = Date.now(); });
+      setInterval(() => { if (document.visibilityState === 'visible') ponovnoSpoji(); }, 180000);
+    })();
 
     // Upload u Storage i vrati download URL
     async function uploadToStorage(dataUrlOrFile, path) {
@@ -3463,9 +3482,38 @@
             <button type="button" onclick="zatvoriDokument()" style="background:#dc2626;color:#fff;border:none;border-radius:8px;padding:10px 16px;font-size:16px;font-weight:bold;cursor:pointer;">✕ Zatvori</button>
           </div>
         </div>
-        <iframe src="${url}" style="flex:1;width:100%;border:none;background:#fff;"></iframe>`;
+        ${dokTouch() && jePdfUrl(url) ? `<div id="docPdfStr" style="flex:1;overflow:auto;-webkit-overflow-scrolling:touch;background:#475569;padding:6px;"><div style="color:#fff;text-align:center;padding:30px;font-size:15px;">⏳ Učitavam dokument...</div></div>` : `<iframe src="${url}" style="flex:1;width:100%;border:none;background:#fff;"></iframe>`}`;
       mo.style.display = 'flex';
       document.body.style.overflow = 'hidden';
+      if (dokTouch() && jePdfUrl(url)) prikaziPdfStranice(url);
+    }
+    // iPad/iPhone/Android u prozoru prikažu samo 1. stranicu PDF-a – zato crtamo sve stranice (pdf.js)
+    function dokTouch() { return /iPad|iPhone|iPod|Android/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); }
+    function jePdfUrl(u) { return /^data:application\/pdf/i.test(u) || /\.pdf(\?|$|%)/i.test(u) || /application%2Fpdf/i.test(u) || /ponuda_|rn_|faktura|racun/i.test(u) && !/\.(jpe?g|png|webp)(\?|$)/i.test(u); }
+    async function prikaziPdfStranice(url) {
+      const box = document.getElementById('docPdfStr'); if (!box) return;
+      try {
+        await ucitajPdfJs();
+        let data;
+        if (/^data:/i.test(url)) { const b = atob(url.split(',')[1]); data = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) data[i] = b.charCodeAt(i); }
+        else data = await (await fetch(url.replace('https://firebasestorage.googleapis.com/', '/fs/'))).arrayBuffer();
+        const pdf = await window.pdfjsLib.getDocument({ data }).promise;
+        box.innerHTML = `<div style="color:#e2e8f0;font-size:12px;text-align:center;margin-bottom:6px;">${pdf.numPages} ${pdf.numPages === 1 ? 'stranica' : 'stranica'} – pomiči prstom dolje · raširi s dva prsta za uvećanje</div>`;
+        const sir = Math.min(box.clientWidth - 12, 1400);
+        for (let n = 1; n <= pdf.numPages; n++) {
+          if (!document.getElementById('docPdfStr')) return;
+          const pg = await pdf.getPage(n);
+          const v1 = pg.getViewport({ scale: 1 });
+          const sc = (sir / v1.width) * Math.min(window.devicePixelRatio || 1, 2);
+          const vp = pg.getViewport({ scale: sc });
+          const c = document.createElement('canvas'); c.width = vp.width; c.height = vp.height;
+          c.style.cssText = `width:${sir}px;max-width:100%;height:auto;display:block;margin:0 auto 8px;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.4);`;
+          box.appendChild(c);
+          await pg.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
+        }
+      } catch (e) {
+        box.innerHTML = `<div style="color:#fff;text-align:center;padding:30px;">Dokument se ne može prikazati ovdje (${escAttr(e.message || e)}).<br><br><a href="${url}" target="_blank" rel="noopener" style="color:#7dd3fc;font-size:16px;font-weight:bold;">↗ Otvori zasebno</a></div>`;
+      }
     }
     function zatvoriDokument() {
       const mo = document.getElementById('docViewer');
