@@ -39,4 +39,7 @@ post = '''
 </body>'''
 rep('</body>', post)
 pathlib.Path(sys.argv[2]).write_text(s)
+import shutil
+sw = pathlib.Path(sys.argv[1]).with_name('sw.js')
+if sw.exists(): shutil.copy(sw, pathlib.Path(sys.argv[2]).with_name('sw.js'))
 print('OK', len(s))

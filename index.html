@@ -257,7 +257,7 @@
   </div>
 
   <header>
-    <div class="logo">TEREN<span>RAD</span> <small style="font-size:10px;color:#94a3b8;font-weight:normal;">v2.62</small></div>
+    <div class="logo">TEREN<span>RAD</span> <small style="font-size:10px;color:#94a3b8;font-weight:normal;">v2.63</small></div>
     <div class="header-right">
       <button id="btnExport" onclick="exportNalozi()" style="background:#1e293b; color:#34d399; border:1px solid #334155; padding:6px 10px; border-radius:6px; font-size:12px; font-weight:bold; cursor:pointer;">📥 Export mjerenja</button>
       <button id="btnPinNav" class="btn-pin-nav" onclick="openPinModal()">⚙️ PIN-ovi</button>
@@ -547,6 +547,121 @@
     // stabilnija živa veza (neke mreže/WiFi tiho prekidaju websocket pa se promjene ne vide)
     try { db.settings({ experimentalAutoDetectLongPolling: true, merge: true }); } catch (e) { console.warn('settings', e); }
     const storage = firebase.storage();
+    // ================= RAD BEZ INTERNETA (v2.63) =================
+    // 1) podaci se spremaju na uređaj (IndexedDB) i šalju sami kad se vrati veza
+    try { if (typeof db.enablePersistence === 'function') db.enablePersistence({ synchronizeTabs: true }).catch(e => console.warn('Spremanje na uređaj nije uključeno:', e && e.code)); } catch (e) { console.warn('persistence', e); }
+    window.__bezVeze = !navigator.onLine;
+    // 2) bez veze ne čekamo potvrdu poslužitelja (zapis je već spremljen na uređaju)
+    (function () {
+      const brzo = p => Promise.race([p, new Promise(r => setTimeout(r, (window.__bezVeze || !navigator.onLine) ? 400 : 10000))]);
+      try {
+        const FS = firebase.firestore;
+        if (FS && FS.DocumentReference && FS.CollectionReference) {
+          const DR = FS.DocumentReference.prototype, CR = FS.CollectionReference.prototype;
+          ['set', 'update', 'delete'].forEach(m => { const o = DR[m]; if (o) DR[m] = function () { return brzo(o.apply(this, arguments)); }; });
+          if (CR.add && CR.doc) CR.add = function (data) { const ref = this.doc(); return brzo(DR.set.call(ref, data)).then(() => ref); };
+        }
+      } catch (e) { console.warn('offline zapisi', e); }
+    })();
+    // 3) slike/PDF bez veze: čekaju na uređaju, u nalog ide privremena oznaka "cekaj:..." koja se sama zamijeni pravim linkom
+    const OFF = { db: null, mapa: {} };
+    function offIdb() {
+      if (OFF.db) return Promise.resolve(OFF.db);
+      return new Promise((res, rej) => { const r = indexedDB.open('terenrad_offline', 1); r.onupgradeneeded = () => r.result.createObjectStore('uploadi', { keyPath: 'path' }); r.onsuccess = () => { OFF.db = r.result; res(OFF.db); }; r.onerror = () => rej(r.error); });
+    }
+    async function offSpremi(item) { const d = await offIdb(); return new Promise((res, rej) => { const tx = d.transaction('uploadi', 'readwrite'); tx.objectStore('uploadi').put(item); tx.oncomplete = res; tx.onerror = () => rej(tx.error); }); }
+    async function offSvi() { const d = await offIdb(); return new Promise(res => { const q = d.transaction('uploadi').objectStore('uploadi').getAll(); q.onsuccess = () => res(q.result || []); q.onerror = () => res([]); }); }
+    async function offObrisi(path) { const d = await offIdb(); return new Promise(res => { const tx = d.transaction('uploadi', 'readwrite'); tx.objectStore('uploadi').delete(path); tx.oncomplete = res; tx.onerror = res; }); }
+    function dataUrlUBlob(s) { const [h, b] = s.split(','); const mime = (h.match(/data:([^;]+)/) || [])[1] || 'application/octet-stream'; const bin = atob(b); const a = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i); return new Blob([a], { type: mime }); }
+    async function offUrl(token) {
+      if (OFF.mapa[token]) return OFF.mapa[token];
+      const path = token.replace(/^cekaj:/, ''); const it = (await offSvi()).find(x => x.path === path);
+      if (!it) return null; OFF.mapa[token] = URL.createObjectURL(it.blob); return OFF.mapa[token];
+    }
+    (function () {
+      try {
+        const SR = firebase.storage && firebase.storage.Reference && firebase.storage.Reference.prototype;
+        if (!SR || !SR.put) return;
+        const oPut = SR.put, oStr = SR.putString, oUrl = SR.getDownloadURL;
+        const naCekanje = new Set();
+        async function posalji(ref, blob, meta) {
+          if (window.__bezVeze || !navigator.onLine) throw new Error('offline');
+          const task = oPut.call(ref, blob, meta);
+          const rok = blob.size > 2e6 ? 90000 : 30000;
+          let t; const isteklo = new Promise((_, rej) => { t = setTimeout(() => { try { task.cancel(); } catch (e) {} rej(new Error('timeout')); }, rok); });
+          try { return await Promise.race([task, isteklo]); } finally { clearTimeout(t); }
+        }
+        async function uRed(ref, blob, meta) {
+          await offSpremi({ path: ref.fullPath, blob, meta: meta || null, vrijeme: Date.now() });
+          naCekanje.add(ref.fullPath); offTraka();
+        }
+        SR.put = async function (blob, meta) { try { naCekanje.delete(this.fullPath); return await posalji(this, blob, meta); } catch (e) { if (/offline|timeout|network|retry/i.test(String(e && (e.message || e.code)))) { await uRed(this, blob, meta); return { cekaj: true }; } throw e; } };
+        SR.putString = async function (s, fmt, meta) { if (fmt === 'data_url' || /^data:/.test(s)) return SR.put.call(this, dataUrlUBlob(s), meta); return oStr.call(this, s, fmt, meta); };
+        SR.getDownloadURL = function () { if (naCekanje.has(this.fullPath)) return Promise.resolve('cekaj:' + this.fullPath); return oUrl.call(this); };
+        // slanje onoga što čeka
+        let saljem = false;
+        window.offPosaljiCekanje = async function () {
+          if (saljem || window.__bezVeze || !navigator.onLine) return; saljem = true;
+          try {
+            for (const it of await offSvi()) {
+              const ref = storage.ref(it.path);
+              try { await posalji(ref, it.blob, it.meta || undefined); } catch (e) { console.warn('još ne ide', it.path, e); break; }
+              const url = await oUrl.call(ref); const token = 'cekaj:' + it.path;
+              for (const p of projects) {
+                const upd = {};
+                Object.keys(p).forEach(k => { if (k === 'id') return; const j = JSON.stringify(p[k]); if (j && j.includes(token)) upd[k] = JSON.parse(j.split(token).join(url)); });
+                if (Object.keys(upd).length) await db.collection('nalozi').doc(p.id).update(upd);
+              }
+              await offObrisi(it.path); naCekanje.delete(it.path);
+            }
+          } finally { saljem = false; offTraka(); }
+        };
+        setTimeout(() => window.offPosaljiCekanje(), 6000);
+        setInterval(() => window.offPosaljiCekanje(), 60000);
+        window.addEventListener('online', () => setTimeout(() => window.offPosaljiCekanje(), 3000));
+      } catch (e) { console.warn('offline slike', e); }
+    })();
+    // slike s oznakom "cekaj:" prikaži s uređaja
+    (function () {
+      const rijesi = img => { const s = img.getAttribute('src') || ''; if (!s.startsWith('cekaj:') || img.__off) return; img.__off = 1; offUrl(s).then(u => { if (u) img.src = u; else { img.alt = '⏳ slika čeka slanje'; img.style.minHeight = '60px'; } }); };
+      try {
+        new MutationObserver(ms => ms.forEach(m => { if (m.type === 'attributes' && m.target.tagName === 'IMG') { m.target.__off = 0; rijesi(m.target); } m.addedNodes && m.addedNodes.forEach(n => { if (n.nodeType !== 1) return; if (n.tagName === 'IMG') rijesi(n); n.querySelectorAll && n.querySelectorAll('img[src^="cekaj:"]').forEach(rijesi); }); }))
+          .observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ['src'] });
+      } catch (e) {}
+    })();
+    // 4) traka: BEZ INTERNETA / šaljem / sve poslano
+    let offCekaZapisa = 0, offBioBez = false;
+    async function offTraka() {
+      let el = document.getElementById('offTraka');
+      let slika = 0; try { slika = (await offSvi()).length; } catch (e) {}
+      const ceka = offCekaZapisa + slika;
+      const bez = window.__bezVeze || !navigator.onLine;
+      if (!bez && !ceka) {
+        if (el && offBioBez) { el.style.background = '#065f46'; el.style.borderColor = '#34d399'; el.innerHTML = '✅ Internet se vratio – sve je poslano'; offBioBez = false; setTimeout(() => { const e2 = document.getElementById('offTraka'); if (e2 && !window.__bezVeze) e2.remove(); }, 4000); }
+        else if (el && !offBioBez) el.remove();
+        return;
+      }
+      if (!el) { el = document.createElement('div'); el.id = 'offTraka'; el.style.cssText = 'position:fixed;left:0;right:0;top:0;z-index:20001;color:#fff;font-weight:bold;font-size:14px;text-align:center;padding:8px 10px;border-bottom:2px solid;box-shadow:0 3px 12px rgba(0,0,0,.5);'; document.body.appendChild(el); }
+      if (bez) { offBioBez = true; el.style.background = '#991b1b'; el.style.borderColor = '#f87171'; el.innerHTML = `📴 BEZ INTERNETA – mjerenja se spremaju na uređaj i poslat će se sama kad se vrati signal${ceka ? ` · čeka slanje: ${ceka}` : ''}`; }
+      else { el.style.background = '#92400e'; el.style.borderColor = '#fbbf24'; el.innerHTML = `⏳ Šaljem spremljeno s uređaja... (${ceka})`; }
+    }
+    window.addEventListener('online', () => { window.__bezVeze = false; offTraka(); });
+    window.addEventListener('offline', () => { window.__bezVeze = true; offTraka(); });
+    setTimeout(() => { try {
+      if (!(firebase.firestore && firebase.firestore.DocumentReference)) return;
+      let tCache = null;
+      db.collection('nalozi').onSnapshot({ includeMetadataChanges: true }, s => {
+        offCekaZapisa = s.docs.filter(d => d.metadata && d.metadata.hasPendingWrites).length;
+        if (s.metadata && s.metadata.fromCache) {
+          if (!tCache) tCache = setTimeout(() => { window.__bezVeze = true; offTraka(); }, 6000);
+        } else { clearTimeout(tCache); tCache = null; window.__bezVeze = !navigator.onLine; }
+        offTraka();
+      }, () => {});
+    } catch (e) {} }, 5000);
+    if (!navigator.onLine) setTimeout(offTraka, 500);
+    // 5) aplikacija se sprema na uređaj (otvara se i bez interneta)
+    if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) { window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(e => console.warn('SW', e))); }
+
     // kad se vratiš na aplikaciju (ili se vrati internet) – ponovno spoji vezu s bazom da odmah stignu promjene s drugih uređaja
     (function () {
       let skriveno = 0, radim = false;
@@ -3460,6 +3575,7 @@
 
     function openDocumentView(docUrl) {
       if (!docUrl) return;
+      if (String(docUrl).startsWith('cekaj:')) { offUrl(docUrl).then(u => { if (u) otvoriDokumentUnutra(u); else alert('⏳ Dokument čeka slanje s drugog uređaja.'); }); return; }
       // Ako je slika – koristi lightbox s zoomom
       if (docUrl.startsWith('data:image') || /\.(jpg|jpeg|png|gif|webp)(\?|$)/i.test(docUrl)) {
         openLightbox(docUrl);
