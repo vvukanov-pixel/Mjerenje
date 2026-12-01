@@ -257,7 +257,7 @@
   </div>
 
   <header>
-    <div class="logo">TEREN<span>RAD</span> <small style="font-size:10px;color:#94a3b8;font-weight:normal;">v2.63</small></div>
+    <div class="logo">TEREN<span>RAD</span> <small style="font-size:10px;color:#94a3b8;font-weight:normal;">v2.64</small></div>
     <div class="header-right">
       <button id="btnExport" onclick="exportNalozi()" style="background:#1e293b; color:#34d399; border:1px solid #334155; padding:6px 10px; border-radius:6px; font-size:12px; font-weight:bold; cursor:pointer;">📥 Export mjerenja</button>
       <button id="btnPinNav" class="btn-pin-nav" onclick="openPinModal()">⚙️ PIN-ovi</button>
@@ -1530,10 +1530,13 @@
     function t3Panel(m, i) {
       const polje = ([k, opis, nuzno]) => `<div><label style="${nuzno ? 'color:#fbbf24;' : ''}">${opis}${nuzno ? ' *' : ''}</label><input class="mj-num" inputmode="numeric" value="${escAttr(t3Vrijednost(m, k))}" oninput="t3Live(${i}, '${k}', this.value)" onchange="t3Spremi(${i}, '${k}', this.value)" data-idx="${i}" data-key="${k}"></div>`;
       const dodatno = [];
+      const vg = (k, lab) => `<div><label>${lab}</label><input class="mj-num" inputmode="decimal" value="${escAttr(m[k])}" oninput="liveMjera(${i}, '${k}', this.value)" onchange="saveMjera(${i}, '${k}', this.value)" data-idx="${i}" data-key="${k}" placeholder="mm"></div>`;
+      const vagres = `<div class="mj-grid" style="grid-template-columns:1fr 1fr; margin-top:6px;">${vg('vg_l', '📏 Vagres lijevo')}${vg('vg_d', '📏 Vagres desno (ako se razlikuje)')}</div>`;
       if (m.roleta && !jeVrataTip(m.tip)) dodatno.push(`<div><label>Kutija rolete (u mjeri)</label><input class="mj-num" inputmode="numeric" value="${escAttr(m.kutija)}" oninput="liveMjera(${i}, 'kutija', this.value)" onchange="saveMjera(${i}, 'kutija', this.value)" data-idx="${i}" data-key="kutija"></div>`);
       return `<div style="font-size:11px;color:#94a3b8;margin:4px 0 2px;">Žute (*) su obavezne, ostale preporučene – u mjeru ide najmanja.</div>
         <div class="mj-grid" style="grid-template-columns:1fr 1fr 1fr;">${T3_POLJA.slice(0, 3).map(polje).join('')}</div>
         <div class="mj-grid" style="grid-template-columns:1fr 1fr 1fr; margin-top:6px;">${T3_POLJA.slice(3).map(polje).join('')}</div>
+        ${vagres}
         ${dodatno.length ? `<div class="mj-grid" style="grid-template-columns:1fr; margin-top:6px;">${dodatno.join('')}</div>` : ''}
         <div id="t3w_${i}">${t3Sazetak(m)}</div>`;
     }
@@ -2341,7 +2344,7 @@
     }
 
     // laseri u "keyboard" načinu (npr. Leica DISTO) mogu poslati "1.234 m", "1234 mm" ili "1,234" – sve pretvori u mm
-    const MJ_BROJCANA = ['sirina', 'visina', 'dubina', 'kutija', 'c1', 'c2', 'd', 'h', 'e1', 'e2', 'f1', 'f2', 'g', 'p_l', 'p_b', 'p_h', 'p_l1', 'p_pr', 'z_kut', 'z_dub', 'k_dub', 'k_s1', 'k_s2', 'k_d1', 'k_d2', 'n_sg', 'n_ss', 'n_sd', 'n_vl', 'n_vs', 'n_vd', 'n_vg', 's_g', 's_s', 's_d', 'v_l', 'v_s', 'v_d'];
+    const MJ_BROJCANA = ['vg_l', 'vg_d', 'sirina', 'visina', 'dubina', 'kutija', 'c1', 'c2', 'd', 'h', 'e1', 'e2', 'f1', 'f2', 'g', 'p_l', 'p_b', 'p_h', 'p_l1', 'p_pr', 'z_kut', 'z_dub', 'k_dub', 'k_s1', 'k_s2', 'k_d1', 'k_d2', 'n_sg', 'n_ss', 'n_sd', 'n_vl', 'n_vs', 'n_vd', 'n_vg', 's_g', 's_s', 's_d', 'v_l', 'v_s', 'v_d'];
     function normalizirajMjeru(v) {
       const t = String(v || '').trim().toLowerCase();
       if (!t) return '';
@@ -2567,6 +2570,7 @@
           const info = [];
           info.push(`${i + 1}. ${vrstaOf(m) || m.tip || ''}${m.prostorija ? ' – ' + m.prostorija : ''}`);
           info.push(`Š ${m.sirina || '?'} × V ${m.visina || '?'} mm`);
+          if (m.vg_l || m.vg_d) info.push('Vagres: ' + [m.vg_l, m.vg_d].filter(Boolean).join(' / ') + (m.vg_l && m.vg_d ? ' (L / D)' : '') + ' mm');
           if (m.roleta) info.push(`Roleta${m.kutija ? ', kutija ' + m.kutija + ' mm (u mjeri)' : ''}`);
           if (/Sobna/.test(m.tip || '')) { info.push(krilaOf(m)[0] === 'V-L' ? 'Desno otvaranje' : 'Lijevo otvaranje'); if (m.dubina) { const d = parseFloat(m.dubina); const pr = SOBNA_STOKOVI.find(x => x >= d); info.push(`Debljina špalete ${m.dubina} mm${pr ? ' → štok ' + pr : ''}`); } }
           if (/Garažna/.test(m.tip || '')) {
@@ -2667,7 +2671,7 @@
       else if (/Pergola/.test(t)) p = [['L dužina', .5, .85, 'p_l'], ['B širina', .2, .3, 'p_b'], ['H visina', .1, .6, 'p_h']];
       else if (/Sobna/.test(t)) p = [['Š', .5, .85, 'sirina'], ['V', .85, .5, 'visina'], ['Dubina zida', .15, .5, 'dubina']];
       else if (/Komarnik|Grilje/.test(t)) p = [['Š', .5, .88, 'sirina'], ['V', .88, .5, 'visina']];
-      else { p = [['Š gore', .5, .1, 's_g'], ['Š sredina', .5, .4, 's_s'], ['Š dolje', .5, .9, 's_d'], ['V lijevo', .1, .5, 'v_l'], ['V sredina', .5, .62, 'v_s'], ['V desno', .9, .5, 'v_d']]; if (m.roleta) p.push(['Kutija', .82, .05, 'kutija']); }
+      else { p = [['Š gore', .5, .1, 's_g'], ['Š sredina', .5, .4, 's_s'], ['Š dolje', .5, .9, 's_d'], ['V lijevo', .1, .5, 'v_l'], ['V sredina', .5, .62, 'v_s'], ['V desno', .9, .5, 'v_d'], ['Vagres', .82, .78, 'vg_l']]; if (m.roleta) p.push(['Kutija', .82, .05, 'kutija']); }
       return p.map(([n, x, y, k]) => ({ x, y, n, v: '', k }));
     }
     function fotoSljedeca(od) {
