@@ -363,7 +363,7 @@
   </div>
 
   <header>
-    <div class="logo">MJERE<span>NJE</span> <small style="font-size:10px;color:#94a3b8;font-weight:normal;">v2.64</small></div>
+    <div class="logo">MJERE<span>NJE</span> <small style="font-size:10px;color:#94a3b8;font-weight:normal;">v2.65</small></div>
     <div class="header-right">
       <button id="btnExport" onclick="exportNalozi()" style="background:#1e293b; color:#34d399; border:1px solid #334155; padding:6px 10px; border-radius:6px; font-size:12px; font-weight:bold; cursor:pointer;">📥 Export mjerenja</button>
       <button id="btnPinNav" class="btn-pin-nav" onclick="openPinModal()">⚙️ PIN-ovi</button>
@@ -1598,6 +1598,8 @@
     // Obavezna je prva širina i prva visina; ostale su preporučene. U Širinu/Visinu ide najmanja.
     const T3_S = ['s_g', 's_s', 's_d'], T3_V = ['v_l', 'v_s', 'v_d'];
     const T3_POLJA = [['s_g', 'Širina gore', 1], ['s_s', 'Širina sredina'], ['s_d', 'Širina dolje'], ['v_l', 'Visina lijevo', 1], ['v_s', 'Visina sredina'], ['v_d', 'Visina desno']];
+    // zadano 4 mjere (širina gore/dolje, visina lijevo/desno); sredina kad se uključi '6 mjera' ili je već upisana
+    function t3Sest(m) { return !!m && (m.t3_6 === true || !!m.s_s || !!m.v_s); }
     function jeTri3(m) { return !/Sobna|Komarnik|Grilje/.test((m && m.tip) || ''); }
     function t3Vrijednost(m, k) {
       if (m[k]) return m[k];
@@ -1639,9 +1641,15 @@
       const vg = (k, lab) => `<div><label>${lab}</label><input class="mj-num" inputmode="decimal" value="${escAttr(m[k])}" oninput="liveMjera(${i}, '${k}', this.value)" onchange="saveMjera(${i}, '${k}', this.value)" data-idx="${i}" data-key="${k}" placeholder="mm"></div>`;
       const vagres = `<div class="mj-grid" style="grid-template-columns:1fr 1fr; margin-top:6px;">${vg('vg_l', '📏 Vagres lijevo')}${vg('vg_d', '📏 Vagres desno (ako se razlikuje)')}</div>`;
       if (m.roleta && !jeVrataTip(m.tip)) dodatno.push(`<div><label>Kutija rolete (u mjeri)</label><input class="mj-num" inputmode="numeric" value="${escAttr(m.kutija)}" oninput="liveMjera(${i}, 'kutija', this.value)" onchange="saveMjera(${i}, 'kutija', this.value)" data-idx="${i}" data-key="kutija"></div>`);
-      return `<div style="font-size:11px;color:#94a3b8;margin:4px 0 2px;">Žute (*) su obavezne, ostale preporučene – u mjeru ide najmanja.</div>
-        <div class="mj-grid" style="grid-template-columns:1fr 1fr 1fr;">${T3_POLJA.slice(0, 3).map(polje).join('')}</div>
-        <div class="mj-grid" style="grid-template-columns:1fr 1fr 1fr; margin-top:6px;">${T3_POLJA.slice(3).map(polje).join('')}</div>
+      const sest = t3Sest(m);
+      const pp = k => polje(T3_POLJA.find(x => x[0] === k));
+      const red1 = sest ? ['s_g', 's_s', 's_d'] : ['s_g', 's_d'], red2 = sest ? ['v_l', 'v_s', 'v_d'] : ['v_l', 'v_d'];
+      return `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin:4px 0 2px;flex-wrap:wrap;">
+          <span style="font-size:11px;color:#94a3b8;">Žute (*) su obavezne, ostale preporučene – u mjeru ide najmanja.</span>
+          <label style="display:flex;align-items:center;gap:6px;font-size:13px;font-weight:bold;color:#e2e8f0;cursor:pointer;background:#1e293b;border:1px solid #334155;border-radius:6px;padding:5px 9px;"><input type="checkbox" ${sest ? 'checked' : ''} onchange="postaviPolje(${i}, 't3_6', this.checked)" style="width:18px;height:18px;"> 6 mjera (i sredina)</label>
+        </div>
+        <div class="mj-grid" style="grid-template-columns:repeat(${red1.length}, 1fr);">${red1.map(pp).join('')}</div>
+        <div class="mj-grid" style="grid-template-columns:repeat(${red2.length}, 1fr); margin-top:6px;">${red2.map(pp).join('')}</div>
         ${vagres}
         ${dodatno.length ? `<div class="mj-grid" style="grid-template-columns:1fr; margin-top:6px;">${dodatno.join('')}</div>` : ''}
         <div id="t3w_${i}">${t3Sazetak(m)}</div>`;
@@ -2777,7 +2785,7 @@
       else if (/Pergola/.test(t)) p = [['L dužina', .5, .85, 'p_l'], ['B širina', .2, .3, 'p_b'], ['H visina', .1, .6, 'p_h']];
       else if (/Sobna/.test(t)) p = [['Š', .5, .85, 'sirina'], ['V', .85, .5, 'visina'], ['Dubina zida', .15, .5, 'dubina']];
       else if (/Komarnik|Grilje/.test(t)) p = [['Š', .5, .88, 'sirina'], ['V', .88, .5, 'visina']];
-      else { p = [['Š gore', .5, .1, 's_g'], ['Š sredina', .5, .4, 's_s'], ['Š dolje', .5, .9, 's_d'], ['V lijevo', .1, .5, 'v_l'], ['V sredina', .5, .62, 'v_s'], ['V desno', .9, .5, 'v_d'], ['Vagres', .82, .78, 'vg_l']]; if (m.roleta) p.push(['Kutija', .82, .05, 'kutija']); }
+      else { p = t3Sest(m) ? [['Š gore', .5, .1, 's_g'], ['Š sredina', .5, .4, 's_s'], ['Š dolje', .5, .9, 's_d'], ['V lijevo', .1, .5, 'v_l'], ['V sredina', .5, .62, 'v_s'], ['V desno', .9, .5, 'v_d'], ['Vagres', .82, .78, 'vg_l']] : [['Š gore', .5, .1, 's_g'], ['Š dolje', .5, .9, 's_d'], ['V lijevo', .1, .5, 'v_l'], ['V desno', .9, .5, 'v_d'], ['Vagres', .82, .78, 'vg_l']]; if (m.roleta) p.push(['Kutija', .82, .05, 'kutija']); }
       return p.map(([n, x, y, k]) => ({ x, y, n, v: '', k }));
     }
     function fotoSljedeca(od) {
