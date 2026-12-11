@@ -257,7 +257,7 @@
   </div>
 
   <header>
-    <div class="logo">TEREN<span>RAD</span> <small style="font-size:10px;color:#94a3b8;font-weight:normal;">v2.66</small></div>
+    <div class="logo">TEREN<span>RAD</span> <small style="font-size:10px;color:#94a3b8;font-weight:normal;">v2.67</small></div>
     <div class="header-right">
       <button id="btnExport" onclick="exportNalozi()" style="background:#1e293b; color:#34d399; border:1px solid #334155; padding:6px 10px; border-radius:6px; font-size:12px; font-weight:bold; cursor:pointer;">📥 Export mjerenja</button>
       <button id="btnPinNav" class="btn-pin-nav" onclick="openPinModal()">⚙️ PIN-ovi</button>
@@ -3505,8 +3505,7 @@
           ['skladiste', 'Skladište', counts.skladiste, '#06b6d4'],
           ['montirano', 'Montirano', counts.montirano, '#10b981'],
           ['reklamacija', 'Reklamacija', counts.reklamacija, '#ef4444'],
-          ['fakturirano', 'Fakturirano', counts.fakturirano, '#a855f7'],
-          ['bezfakture', '🔴 Bez učitane fakture', counts.bezfakture, '#ef4444']
+          ['fakturirano', 'Fakturirano', counts.fakturirano, '#a855f7']
         ];
         filtersEl.innerHTML = btns.map(([key, label, cnt, color]) => {
           const active = currentStatusFilter === key;
@@ -3552,10 +3551,11 @@
           statusText += ` <span style="color:#94a3b8; font-weight:normal;">(${montirano}/${total} montirano)</span>`;
         }
 
+        // zelena slova = faktura učitana, crvena slova = fakturirano, a faktura nije učitana
         let fakturaBadge = !p.isInvoiced ? ''
           : p.invoiceDoc
-            ? '<span title="Faktura učitana" style="color:#10b981; font-weight:bold; background:rgba(16,185,129,0.15); padding:2px 6px; border-radius:4px; white-space:nowrap;">🟢 FAKTURIRANO</span>'
-            : '<span title="Fakturirano, ali faktura NIJE učitana" style="color:#fff; font-weight:bold; background:#dc2626; padding:2px 6px; border-radius:4px; white-space:nowrap;">🔴 NEMA FAKTURE</span>';
+            ? '<span title="Faktura učitana" style="color:#10b981; font-weight:bold; background:rgba(16,185,129,0.15); padding:2px 6px; border-radius:4px; white-space:nowrap;">🏁 FAKTURIRANO</span>'
+            : '<span title="Faktura nije učitana" style="color:#ef4444; font-weight:bold; background:rgba(239,68,68,0.15); padding:2px 6px; border-radius:4px; white-space:nowrap;">🏁 FAKTURIRANO</span>';
 
         return `
           <div class="project-item ${p.id === selectedId ? 'selected' : ''}" onclick="openDetails('${p.id}')">
@@ -3714,7 +3714,7 @@
       const pFz = projects.find(x => x.id === selectedId);
       traka.innerHTML = FAZE.map(([ik, ime], i) => {
         const brD = i === 1 ? brojDok(pFz, 'offer') : i === 2 ? brojDok(pFz, 'rn') : 0;
-        const semafor = i === 5 && pFz && pFz.isInvoiced ? (pFz.invoiceDoc ? ' 🟢' : ' 🔴') : '';
+        const semafor = '';
         const n = i + 1, cls = ['faza-btn', gotovo[i] ? 'gotovo' : (n === trenutna ? 'trenutna' : ''), (!sve && n === fazaAktivna) ? 'aktivna' : ''].join(' ');
         return `<button type="button" class="${cls}" onclick="otvoriFazu(${n})"><span class="fz-br">${gotovo[i] ? '✓' : n}</span>${ik} ${ime}${semafor}${brD ? ` <span style="background:#0284c7;color:#fff;border-radius:10px;padding:1px 7px;font-size:11px;">${brD}</span>` : ''}</button>`;
       }).join('') + `<button type="button" class="faza-btn sve" onclick="prebaciSveFaze()" title="Prikaži sve faze odjednom">${sve ? '▤ Po stranicama' : '▦ Sve'}</button>`;
@@ -3911,7 +3911,7 @@
       if (p.isInvoiced) {
         pill.style.background = p.invoiceDoc ? '#10b981' : '#dc2626';
         pill.style.color = '#fff';
-        pill.innerText = p.invoiceDoc ? '🟢 FAKTURIRANO – faktura učitana' : '🔴 FAKTURIRANO – FAKTURA NIJE UČITANA';
+        pill.innerText = '✅ FAKTURIRANO';
         btnFinal.innerText = '🔄 PONIŠTI STATUS FAKTURIRANO';
         btnFinal.style.background = 'rgba(239, 68, 68, 0.2)';
         btnFinal.style.color = '#f87171';
