@@ -363,7 +363,7 @@
   </div>
 
   <header>
-    <div class="logo">MJERE<span>NJE</span> <small style="font-size:10px;color:#94a3b8;font-weight:normal;">v2.67</small></div>
+    <div class="logo">MJERE<span>NJE</span> <small style="font-size:10px;color:#94a3b8;font-weight:normal;">v2.68</small></div>
     <div class="header-right">
       <button id="btnExport" onclick="exportNalozi()" style="background:#1e293b; color:#34d399; border:1px solid #334155; padding:6px 10px; border-radius:6px; font-size:12px; font-weight:bold; cursor:pointer;">📥 Export mjerenja</button>
       <button id="btnPinNav" class="btn-pin-nav" onclick="openPinModal()">⚙️ PIN-ovi</button>
@@ -3718,6 +3718,7 @@
       mo.innerHTML = `<div style="display:flex;gap:8px;align-items:center;justify-content:space-between;padding:10px 12px;background:#1e293b;border-bottom:1px solid #334155;">
           <b style="color:#fff;font-size:15px;">📄 Dokument</b>
           <div style="display:flex;gap:8px;">
+            ${dokTouch() && jePdfUrl(url) ? `<button type="button" onclick="docZoom(1.4)" style="background:#334155;color:#fff;border:none;border-radius:8px;padding:10px 14px;font-size:16px;font-weight:bold;">➕</button><button type="button" onclick="docZoom(1/1.4)" style="background:#334155;color:#fff;border:none;border-radius:8px;padding:10px 14px;font-size:16px;font-weight:bold;">➖</button>` : ''}
             <a href="${url}" target="_blank" rel="noopener" style="background:#334155;color:#e2e8f0;text-decoration:none;border-radius:8px;padding:10px 12px;font-size:13px;font-weight:bold;">↗ Zasebno</a>
             <button type="button" onclick="zatvoriDokument()" style="background:#dc2626;color:#fff;border:none;border-radius:8px;padding:10px 16px;font-size:16px;font-weight:bold;cursor:pointer;">✕ Zatvori</button>
           </div>
@@ -3725,7 +3726,32 @@
         ${dokTouch() && jePdfUrl(url) ? `<div id="docPdfStr" style="flex:1;overflow:auto;-webkit-overflow-scrolling:touch;background:#475569;padding:6px;"><div style="color:#fff;text-align:center;padding:30px;font-size:15px;">⏳ Učitavam dokument...</div></div>` : `<iframe src="${url}" style="flex:1;width:100%;border:none;background:#fff;"></iframe>`}`;
       mo.style.display = 'flex';
       document.body.style.overflow = 'hidden';
-      if (dokTouch() && jePdfUrl(url)) prikaziPdfStranice(url);
+      if (dokTouch() && jePdfUrl(url)) { window.__docZ = 1; prikaziPdfStranice(url); docPinch(); }
+    }
+    // uvećanje dokumenta: ➕/➖ ili širenje s 2–3 prsta
+    function docZoom(f, cx, cy) {
+      const box = document.getElementById('docPdfStr'); if (!box) return;
+      const stari = window.__docZ || 1, novi = Math.max(1, Math.min(5, stari * f));
+      if (novi === stari) return;
+      const r = box.getBoundingClientRect();
+      const ax = (cx == null ? r.width / 2 : cx - r.left), ay = (cy == null ? r.height / 2 : cy - r.top);
+      const sx = (box.scrollLeft + ax) / stari, sy = (box.scrollTop + ay) / stari;
+      window.__docZ = novi;
+      box.querySelectorAll('canvas').forEach(c => { const b = parseFloat(c.dataset.sir || c.style.width); c.dataset.sir = b; c.style.width = (b * novi) + 'px'; c.style.maxWidth = 'none'; });
+      box.scrollLeft = sx * novi - ax; box.scrollTop = sy * novi - ay;
+    }
+    function docPinch() {
+      const box = document.getElementById('docPdfStr'); if (!box) return;
+      box.style.touchAction = 'pan-x pan-y';
+      let p = null;
+      box.addEventListener('touchstart', e => { if (e.touches.length >= 2) { p = { r: prstiRaspon(e.touches) }; e.preventDefault(); } }, { passive: false });
+      box.addEventListener('touchmove', e => {
+        if (!p || e.touches.length < 2) return; e.preventDefault();
+        const r = prstiRaspon(e.touches), c = prstiSredina(e.touches);
+        if (Math.abs(r / p.r - 1) > 0.04) { docZoom(r / p.r, c.x, c.y); p.r = r; }
+      }, { passive: false });
+      box.addEventListener('touchend', e => { if (e.touches.length < 2) p = null; });
+      ['gesturestart', 'gesturechange'].forEach(ev => box.addEventListener(ev, e => e.preventDefault(), { passive: false }));
     }
     // iPad/iPhone/Android u prozoru prikažu samo 1. stranicu PDF-a – zato crtamo sve stranice (pdf.js)
     function dokTouch() { return /iPad|iPhone|iPod|Android/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); }
@@ -3744,10 +3770,11 @@
           if (!document.getElementById('docPdfStr')) return;
           const pg = await pdf.getPage(n);
           const v1 = pg.getViewport({ scale: 1 });
-          const sc = (sir / v1.width) * Math.min(window.devicePixelRatio || 1, 2);
+          const sc = Math.min((sir / v1.width) * Math.min((window.devicePixelRatio || 1) * 1.5, 3), 2600 / v1.width);
           const vp = pg.getViewport({ scale: sc });
           const c = document.createElement('canvas'); c.width = vp.width; c.height = vp.height;
-          c.style.cssText = `width:${sir}px;max-width:100%;height:auto;display:block;margin:0 auto 8px;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.4);`;
+          c.dataset.sir = sir;
+          c.style.cssText = `width:${sir * (window.__docZ || 1)}px;${(window.__docZ || 1) > 1 ? 'max-width:none;' : 'max-width:100%;'}height:auto;display:block;margin:0 auto 8px;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.4);`;
           box.appendChild(c);
           await pg.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
         }
@@ -4227,6 +4254,39 @@
     });
 
     viewport.addEventListener('touchend', () => { isDragging = false; });
+
+    // širenje s 2 ili 3 prsta = uvećanje (i pomicanje), dvostruki dodir = uvećaj / vrati
+    function prstiSredina(t) { let x = 0, y = 0; for (const p of t) { x += p.clientX; y += p.clientY; } return { x: x / t.length, y: y / t.length }; }
+    function prstiRaspon(t) { const c = prstiSredina(t); let d = 0; for (const p of t) d += Math.hypot(p.clientX - c.x, p.clientY - c.y); return d / t.length || 1; }
+    let pinch = null, zadnjiTap = 0;
+    viewport.addEventListener('touchstart', (e) => {
+      if (e.touches.length >= 2) {
+        isDragging = false;
+        const c = prstiSredina(e.touches);
+        pinch = { r0: prstiRaspon(e.touches), z0: zoomLevel, px: panX, py: panY, cx: c.x, cy: c.y };
+        e.preventDefault();
+      } else if (e.touches.length === 1) {
+        const sad = Date.now();
+        if (sad - zadnjiTap < 300) { zoomLevel = zoomLevel > 1 ? 1 : 2.5; if (zoomLevel === 1) { panX = 0; panY = 0; } updateTransform(); e.preventDefault(); }
+        zadnjiTap = sad;
+      }
+    }, { passive: false });
+    viewport.addEventListener('touchmove', (e) => {
+      if (!pinch || e.touches.length < 2) return;
+      e.preventDefault();
+      const c = prstiSredina(e.touches);
+      zoomLevel = Math.max(1, Math.min(6, pinch.z0 * prstiRaspon(e.touches) / pinch.r0));
+      panX = pinch.px + (c.x - pinch.cx); panY = pinch.py + (c.y - pinch.cy);
+      if (zoomLevel === 1) { panX = 0; panY = 0; }
+      updateTransform();
+    }, { passive: false });
+    viewport.addEventListener('touchend', (e) => {
+      if (pinch && e.touches.length < 2) {
+        pinch = null;
+        if (e.touches.length === 1 && zoomLevel > 1) { isDragging = true; startX = e.touches[0].clientX - panX; startY = e.touches[0].clientY - panY; }
+      }
+    });
+    ['gesturestart', 'gesturechange'].forEach(ev => viewport.addEventListener(ev, e => e.preventDefault(), { passive: false }));
 
     window.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') closeLightbox();
