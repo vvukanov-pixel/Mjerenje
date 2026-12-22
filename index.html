@@ -257,7 +257,7 @@
   </div>
 
   <header>
-    <div class="logo">TEREN<span>RAD</span> <small style="font-size:10px;color:#94a3b8;font-weight:normal;">v2.70</small></div>
+    <div class="logo">TEREN<span>RAD</span> <small style="font-size:10px;color:#94a3b8;font-weight:normal;">v2.71</small></div>
     <div class="header-right">
       <button id="btnExport" onclick="exportNalozi()" style="background:#1e293b; color:#34d399; border:1px solid #334155; padding:6px 10px; border-radius:6px; font-size:12px; font-weight:bold; cursor:pointer;">📥 Export mjerenja</button>
       <button id="btnPinNav" class="btn-pin-nav" onclick="openPinModal()">⚙️ PIN-ovi</button>
@@ -4392,7 +4392,7 @@
     function brojDok(p, v) { return sviDok(p, v).length; }
     function dokListaHtml(p, v) {
       const l = sviDok(p, v); if (l.length < 2) return '';
-      if (v === 'offer' && !canViewFinancialDocs()) return `<div style="margin-top:8px;font-size:12px;color:#94a3b8;">📄 Ponuda u nalogu: <b>${l.length}</b></div>`;
+      if (!canViewFinancialDocs()) return `<div style="margin-top:8px;font-size:12px;color:#94a3b8;">${v === 'offer' ? '📄 Ponuda' : '📋 Radnih naloga'} u nalogu: <b>${l.length}</b></div>`;
       const ime = v === 'offer' ? 'Ponuda' : 'RN';
       return `<div style="margin-top:8px;border-top:1px solid var(--border-color);padding-top:6px;">
         <div style="font-size:12px;font-weight:bold;color:${v === 'offer' ? '#34d399' : '#fbbf24'};margin-bottom:4px;">${v === 'offer' ? '📄 Ponude' : '📋 Radni nalozi'} u nalogu: ${l.length}</div>
