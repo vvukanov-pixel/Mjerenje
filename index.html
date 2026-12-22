@@ -257,7 +257,7 @@
   </div>
 
   <header>
-    <div class="logo">TEREN<span>RAD</span> <small style="font-size:10px;color:#94a3b8;font-weight:normal;">v2.71</small></div>
+    <div class="logo">TEREN<span>RAD</span> <small style="font-size:10px;color:#94a3b8;font-weight:normal;">v2.72</small></div>
     <div class="header-right">
       <button id="btnExport" onclick="exportNalozi()" style="background:#1e293b; color:#34d399; border:1px solid #334155; padding:6px 10px; border-radius:6px; font-size:12px; font-weight:bold; cursor:pointer;">📥 Export mjerenja</button>
       <button id="btnPinNav" class="btn-pin-nav" onclick="openPinModal()">⚙️ PIN-ovi</button>
@@ -710,7 +710,8 @@
     };
 
     let userPins = { ...DEFAULT_PINS };
-    let currentWorker = localStorage.getItem('teren_worker_name') || 'VEDRAN VUKANOVIĆ';
+    // novi uređaj = nitko nije prijavljen -> uvijek traži ime i PIN (nikad automatski administrator)
+    let currentWorker = localStorage.getItem('teren_worker_name') || '';
     let projects = [];
     let selectedId = null;
     let currentImageIndex = 0;
@@ -914,9 +915,10 @@
     function confirmUserLogin() {
       const selected = document.getElementById('userSelectDropdown').value;
       const enteredPin = document.getElementById('userPinInput').value.trim();
-      const correctPin = userPins[selected] || "1234";
+      const correctPin = userPins[selected];
+      if (!correctPin) { alert('❌ Za ovog korisnika PIN nije postavljen. Javi se Vedranu.'); return; }
 
-      if (enteredPin !== correctPin) {
+      if (!enteredPin || enteredPin !== String(correctPin)) {
         alert('❌ Pogrešan PIN!');
         return;
       }
